@@ -1,0 +1,477 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  Plane, Wallet, History, ShieldCheck, TrendingUp, 
+  AlertCircle, Plus, X, Landmark, CheckCircle2, ChevronRight, 
+  ArrowLeft, Copy, Edit3, Settings, Users, Database, 
+  Activity, RefreshCw, BarChart3, Lock, KeyRound, Clock, Check, Trash2,
+  ArrowUpRight, Send, ListFilter, Calendar
+} from 'lucide-react';
+
+/**
+ * AVIATOR GAME SIMULATION
+ * Features: 
+ * - Real-time flight multiplier
+ * - Deposit & Withdrawal system
+ * - Transaction history for players
+ * - Secure Admin Panel (Passcode: 2311)
+ */
+
+const App = () => {
+  // --- Auth/Mode State ---
+  const [isAdminMode, setIsAdminMode] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [passcode, setPasscode] = useState('');
+  const [authError, setAuthError] = useState(false);
+  
+  const MASTER_PASSCODE = "2311";
+
+  // --- Game Core State ---
+  const [multiplier, setMultiplier] = useState(1.0);
+  const [gameState, setGameState] = useState('WAITING'); // WAITING, FLYING, CRASHED
+  const [countdown, setCountdown] = useState(5);
+  const [history, setHistory] = useState([1.54, 2.10, 10.45, 1.12, 4.50, 1.05]);
+  const [balance, setBalance] = useState(1000.00);
+  
+  // --- Modals & Flows ---
+  const [isDepositOpen, setIsDepositOpen] = useState(false);
+  const [isWithdrawOpen, setIsWithdrawOpen] = useState(false);
+  const [depositStep, setDepositStep] = useState('input');
+  const [depositAmount, setDepositAmount] = useState(500);
+  const [utrNumber, setUtrNumber] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  // --- Withdrawal State ---
+  const [withdrawAmount, setWithdrawAmount] = useState('');
+  const [withdrawUpi, setWithdrawUpi] = useState('');
+  const [withdrawStatus, setWithdrawStatus] = useState('idle'); // idle, processing, success
+
+  // --- Betting State ---
+  const [betAmount, setBetAmount] = useState(100);
+  const [isBetted, setIsBetted] = useState(false);
+  const [hasCashedOut, setHasCashedOut] = useState(false);
+  const [cashOutValue, setCashOutValue] = useState(null);
+
+  // --- Transaction Records (Shared across Player/Admin) ---
+  const [allDeposits, setAllDeposits] = useState([
+    { id: 1, amount: 500, utr: '312456789012', status: 'SUCCESS', time: '10:15 AM' },
+  ]);
+  const [allWithdrawals, setAllWithdrawals] = useState([
+    { id: 101, amount: 1200, upi: 'user@paytm', status: 'SUCCESS', time: 'Yesterday' }
+  ]);
+  
+  // --- Admin/System Settings ---
+  const [merchantUpiId, setMerchantUpiId] = useState("manthandhankecha@okicici");
+  const [totalRevenue, setTotalRevenue] = useState(2500);
+  const [adminTab, setAdminTab] = useState('deposits'); 
+
+  const gameLoopRef = useRef(null);
+  const crashPointRef = useRef(1.0);
+
+  // --- Admin Auth ---
+  const handleAdminToggle = () => {
+    if (isAdminMode) {
+      setIsAdminMode(false);
+    } else {
+      setShowAuthModal(true);
+      setPasscode('');
+      setAuthError(false);
+    }
+  };
+
+  const verifyPasscode = () => {
+    if (passcode === MASTER_PASSCODE) {
+      setIsAdminMode(true);
+      setShowAuthModal(false);
+      setAuthError(false);
+    } else {
+      setAuthError(true);
+      setPasscode('');
+    }
+  };
+
+  // --- Game Engine ---
+  const generateCrashPoint = () => {
+    const h = Math.random() * 100;
+    if (h < 3) return 1.00; // House edge
+    return Math.max(1.0, (99 / (100 - h))).toFixed(2);
+  };
+
+  const startGame = () => {
+    setGameState('FLYING');
+    setMultiplier(1.0);
+    setHasCashedOut(false);
+    setCashOutValue(null);
+    crashPointRef.current = parseFloat(generateCrashPoint());
+    
+    const startTime = Date.now();
+    gameLoopRef.current = setInterval(() => {
+      const elapsed = (Date.now() - startTime) / 1000;
+      const newMultiplier = Math.pow(1.08, elapsed);
+      if (newMultiplier >= crashPointRef.current) {
+        handleCrash(crashPointRef.current);
+      } else {
+        setMultiplier(newMultiplier);
+      }
+    }, 50);
+  };
+
+  const handleCrash = (point) => {
+    clearInterval(gameLoopRef.current);
+    setGameState('CRASHED');
+    setMultiplier(point);
+    setHistory(prev => [point, ...prev].slice(0, 10));
+    setIsBetted(false);
+    
+    let timer = 5;
+    setCountdown(timer);
+    const countInterval = setInterval(() => {
+      timer -= 1;
+      setCountdown(timer);
+      if (timer <= 0) {
+        clearInterval(countInterval);
+        setGameState('WAITING');
+        startGame();
+      }
+    }, 1000);
+  };
+
+  const handlePlaceBet = () => {
+    if (balance >= betAmount && !isBetted && gameState !== 'FLYING') {
+      setBalance(prev => prev - betAmount);
+      setIsBetted(true);
+    }
+  };
+
+  const handleCashOut = () => {
+    if (isBetted && gameState === 'FLYING' && !hasCashedOut) {
+      const win = betAmount * multiplier;
+      setBalance(prev => prev + win);
+      setHasCashedOut(true);
+      setCashOutValue(multiplier);
+      setIsBetted(false);
+    }
+  };
+
+  // --- Finance Handlers ---
+  const handleFinalConfirm = () => {
+    if (utrNumber.length < 10) return;
+    setDepositStep('processing');
+    setTimeout(() => {
+      const newLog = {
+        id: Date.now(),
+        amount: parseFloat(depositAmount),
+        utr: utrNumber,
+        status: 'PENDING',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+      setAllDeposits(prev => [newLog, ...prev]);
+      setDepositStep('success');
+      setTimeout(() => { setIsDepositOpen(false); setDepositStep('input'); setUtrNumber(''); }, 2500);
+    }, 1500);
+  };
+
+  const handleWithdrawRequest = () => {
+    const amount = parseFloat(withdrawAmount);
+    if (amount > balance || amount < 500 || !withdrawUpi.includes('@')) return;
+
+    setWithdrawStatus('processing');
+    setBalance(prev => prev - amount); 
+
+    setTimeout(() => {
+      const newWithdrawal = {
+        id: Date.now(),
+        amount: amount,
+        upi: withdrawUpi,
+        status: 'PENDING',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+      setAllWithdrawals(prev => [newWithdrawal, ...prev]);
+      setWithdrawStatus('success');
+      setTimeout(() => {
+        setIsWithdrawOpen(false);
+        setWithdrawStatus('idle');
+        setWithdrawAmount('');
+        setWithdrawUpi('');
+      }, 2500);
+    }, 1500);
+  };
+
+  // --- Admin Logic ---
+  const approveDeposit = (id) => {
+    setAllDeposits(prev => prev.map(d => {
+      if (d.id === id && d.status === 'PENDING') {
+        setBalance(curr => curr + d.amount);
+        setTotalRevenue(curr => curr + d.amount);
+        return { ...d, status: 'SUCCESS' };
+      }
+      return d;
+    }));
+  };
+
+  const approveWithdrawal = (id) => {
+    setAllWithdrawals(prev => prev.map(w => (w.id === id && w.status === 'PENDING' ? { ...w, status: 'SUCCESS' } : w)));
+  };
+
+  const rejectWithdrawal = (id) => {
+    setAllWithdrawals(prev => prev.map(w => {
+      if (w.id === id && w.status === 'PENDING') {
+        setBalance(curr => curr + w.amount); 
+        return { ...w, status: 'REJECTED' };
+      }
+      return w;
+    }));
+  };
+
+  useEffect(() => {
+    if (gameState === 'WAITING') startGame();
+    return () => clearInterval(gameLoopRef.current);
+  }, []);
+
+  const formatM = (val) => parseFloat(val).toFixed(2) + 'x';
+  const formatINR = (val) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(val);
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans p-4 md:p-8 selection:bg-red-500/30">
+      
+      {/* AUTH MODAL */}
+      {showAuthModal && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 backdrop-blur-sm">
+          <div className="absolute inset-0 bg-slate-950/80" onClick={() => setShowAuthModal(false)}></div>
+          <div className="relative bg-slate-900 border border-slate-800 w-full max-w-sm rounded-[2rem] p-8 shadow-2xl">
+            <h3 className="text-xl font-black uppercase text-center mb-6">Admin Login</h3>
+            <input type="password" placeholder="Passcode" value={passcode} onChange={(e) => setPasscode(e.target.value)}
+              className={`w-full bg-slate-950 border ${authError ? 'border-red-500' : 'border-slate-800'} rounded-xl py-4 px-4 text-center text-2xl tracking-[0.5em] focus:border-red-500 outline-none mb-4`}
+            />
+            <button onClick={verifyPasscode} className="w-full bg-red-600 py-4 rounded-xl font-black uppercase">Verify</button>
+          </div>
+        </div>
+      )}
+
+      {/* WITHDRAW MODAL */}
+      {isWithdrawOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-md">
+          <div className="absolute inset-0 bg-slate-950/80" onClick={() => setIsWithdrawOpen(false)}></div>
+          <div className="relative bg-slate-900 border border-slate-800 w-full max-w-md rounded-[2.5rem] p-8 shadow-2xl">
+            {withdrawStatus === 'idle' && (
+              <div className="space-y-6">
+                <h2 className="text-xl font-black uppercase">Withdraw Funds</h2>
+                <input type="number" placeholder="Amount (Min ₹500)" value={withdrawAmount} onChange={(e) => setWithdrawAmount(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded-xl p-4 font-bold outline-none"/>
+                <input type="text" placeholder="UPI ID (e.g. user@okaxis)" value={withdrawUpi} onChange={(e) => setWithdrawUpi(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded-xl p-4 font-bold outline-none"/>
+                <button onClick={handleWithdrawRequest} className="w-full bg-orange-600 py-5 rounded-2xl font-black uppercase tracking-widest">Withdraw Now</button>
+              </div>
+            )}
+            {withdrawStatus === 'processing' && <div className="text-center py-12 animate-pulse">Processing...</div>}
+            {withdrawStatus === 'success' && <div className="text-center py-12 text-emerald-500 font-black">REQUESTED SUCCESSFULLY</div>}
+          </div>
+        </div>
+      )}
+
+      {/* DEPOSIT MODAL */}
+      {isDepositOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-md">
+          <div className="absolute inset-0 bg-slate-950/80" onClick={() => setIsDepositOpen(false)}></div>
+          <div className="relative bg-slate-900 border border-slate-800 w-full max-w-md rounded-[2.5rem] p-8 shadow-2xl">
+            {depositStep === 'input' && (
+               <div className="space-y-6">
+                 <h2 className="text-xl font-black uppercase">Add Funds</h2>
+                 <input type="number" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded-xl p-4 font-bold outline-none"/>
+                 <button onClick={() => setDepositStep('confirm')} className="w-full bg-emerald-600 py-5 rounded-2xl font-black uppercase">Continue</button>
+               </div>
+            )}
+            {depositStep === 'confirm' && (
+               <div className="space-y-6">
+                 <h2 className="text-xl font-black uppercase text-center">Scan to Pay</h2>
+                 <div className="bg-slate-950 p-6 rounded-2xl border border-slate-800 text-center">
+                    <p className="text-[10px] text-slate-500 uppercase font-bold mb-2">Merchant UPI ID</p>
+                    <p className="text-emerald-400 font-mono font-bold text-lg">{merchantUpiId}</p>
+                 </div>
+                 <input type="text" placeholder="Enter 12-Digit UTR Number" value={utrNumber} onChange={(e) => setUtrNumber(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded-xl p-4 font-bold outline-none"/>
+                 <button onClick={handleFinalConfirm} className="w-full bg-emerald-600 py-5 rounded-2xl font-black uppercase">Submit UTR</button>
+               </div>
+            )}
+            {depositStep === 'processing' && <div className="text-center py-12 font-bold animate-pulse uppercase">Verifying Transaction...</div>}
+            {depositStep === 'success' && <div className="text-center py-12 font-bold text-emerald-500 uppercase">Success! Request Sent</div>}
+          </div>
+        </div>
+      )}
+
+      {/* Header */}
+      <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
+        <div className="flex items-center gap-6">
+          <div className="flex items-center gap-2">
+            <div className="bg-red-600 p-2 rounded-lg"><Plane className="text-white fill-current" size={24} /></div>
+            <h1 className="text-2xl font-black italic tracking-tighter text-red-500 uppercase">Aviator</h1>
+          </div>
+          <button onClick={handleAdminToggle} className="text-[10px] font-bold uppercase tracking-widest text-slate-500 hover:text-white transition-colors px-4 py-2 border border-slate-800 rounded-full">
+            {isAdminMode ? 'Exit Admin' : 'Admin Panel'}
+          </button>
+        </div>
+
+        <div className="flex items-center bg-slate-900 p-1 pl-4 rounded-full border border-slate-800">
+          <div className="flex items-center gap-2 text-emerald-400 font-black mr-4">
+            <Wallet size={16} /> <span>{formatINR(balance)}</span>
+          </div>
+          <div className="flex gap-1">
+            <button onClick={() => setIsDepositOpen(true)} className="bg-emerald-600 hover:bg-emerald-500 p-2 rounded-full"><Plus size={18} /></button>
+            <button onClick={() => setIsWithdrawOpen(true)} className="bg-orange-600 hover:bg-orange-500 p-2 rounded-full"><ArrowUpRight size={18} /></button>
+          </div>
+        </div>
+      </div>
+
+      {isAdminMode ? (
+        /* ADMIN VIEW */
+        <div className="max-w-6xl mx-auto space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 text-center">
+              <p className="text-[10px] text-slate-500 font-bold uppercase mb-1">Total Revenue</p>
+              <div className="text-2xl font-black">{formatINR(totalRevenue)}</div>
+            </div>
+            <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 text-center">
+              <p className="text-[10px] text-slate-500 font-bold uppercase mb-1">Pending Payouts</p>
+              <div className="text-2xl font-black text-orange-500">{allWithdrawals.filter(w=>w.status==='PENDING').length}</div>
+            </div>
+          </div>
+
+          <div className="bg-slate-900 p-8 rounded-[2.5rem] border border-slate-800 shadow-xl">
+            <div className="flex gap-6 border-b border-slate-800 mb-6">
+              <button onClick={()=>setAdminTab('deposits')} className={`pb-4 text-xs font-bold uppercase tracking-widest border-b-2 ${adminTab==='deposits'?'border-emerald-500 text-emerald-500':'border-transparent text-slate-500'}`}>Deposits</button>
+              <button onClick={()=>setAdminTab('withdrawals')} className={`pb-4 text-xs font-bold uppercase tracking-widest border-b-2 ${adminTab==='withdrawals'?'border-orange-500 text-orange-500':'border-transparent text-slate-500'}`}>Withdrawals</button>
+            </div>
+            
+            <div className="overflow-x-auto min-h-[300px]">
+              {adminTab === 'deposits' ? (
+                <table className="w-full text-xs text-left">
+                  <thead className="text-slate-500 uppercase"><tr><th className="pb-4">UTR</th><th className="pb-4">Amount</th><th className="pb-4">Action</th></tr></thead>
+                  <tbody className="divide-y divide-slate-800">
+                    {allDeposits.map(d => (
+                      <tr key={d.id}>
+                        <td className="py-4 font-mono">{d.utr}</td>
+                        <td className="py-4 font-black">₹{d.amount}</td>
+                        <td className="py-4">
+                          {d.status === 'PENDING' ? <button onClick={()=>approveDeposit(d.id)} className="bg-emerald-600 px-3 py-1 rounded font-bold uppercase text-[10px]">Verify</button> : <span className="text-slate-500 uppercase font-bold text-[9px]">{d.status}</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <table className="w-full text-xs text-left">
+                  <thead className="text-slate-500 uppercase"><tr><th className="pb-4">UPI</th><th className="pb-4">Amount</th><th className="pb-4">Action</th></tr></thead>
+                  <tbody className="divide-y divide-slate-800">
+                    {allWithdrawals.map(w => (
+                      <tr key={w.id}>
+                        <td className="py-4 font-mono">{w.upi}</td>
+                        <td className="py-4 font-black">₹{w.amount}</td>
+                        <td className="py-4 flex gap-2">
+                          {w.status === 'PENDING' ? (
+                            <>
+                              <button onClick={()=>approveWithdrawal(w.id)} className="bg-orange-600 px-3 py-1 rounded font-bold uppercase text-[10px]">Approve</button>
+                              <button onClick={()=>rejectWithdrawal(w.id)} className="bg-red-600/20 text-red-500 px-3 py-1 rounded font-bold uppercase text-[10px]">Reject</button>
+                            </>
+                          ) : <span className="text-slate-500 uppercase font-bold text-[9px]">{w.status}</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* PLAYER VIEW */
+        <div className="max-w-6xl mx-auto space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <div className="lg:col-span-1 bg-slate-900/50 rounded-3xl border border-slate-800 p-4">
+              <h3 className="text-[10px] font-black uppercase text-slate-500 mb-4 px-2 flex items-center gap-2"><History size={14}/> Flight Logs</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {history.map((h, i) => (
+                  <div key={i} className={`text-center py-2 rounded-lg text-sm font-bold border ${h > 2 ? 'bg-purple-500/10 border-purple-500/30 text-purple-400' : 'bg-blue-500/10 border-blue-500/30 text-blue-400'}`}>{h.toFixed(2)}x</div>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-3 space-y-6">
+              <div className="relative h-[380px] bg-slate-900 rounded-[2.5rem] border border-slate-800 overflow-hidden flex items-center justify-center">
+                {gameState === 'CRASHED' ? (
+                  <div className="text-center">
+                    <h2 className="text-7xl font-black text-red-600 italic tracking-tighter animate-bounce">FLEW AWAY!</h2>
+                    <p className="text-3xl font-bold">{formatM(multiplier)}</p>
+                  </div>
+                ) : gameState === 'FLYING' ? (
+                  <>
+                    <div className="text-8xl md:text-9xl font-black tabular-nums tracking-tighter z-10">{formatM(multiplier)}</div>
+                    <div className="absolute bottom-[20%] left-[10%] transition-transform duration-100" style={{ transform: `translate(${Math.min(multiplier * 30, 400)}px, -${Math.min(multiplier * 20, 250)}px)` }}>
+                      <Plane size={56} className="text-red-600 fill-current rotate-[15deg]" />
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-center text-slate-500 uppercase font-black tracking-widest animate-pulse">Waiting for round...</div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-slate-900 p-6 rounded-[2rem] border border-slate-800 flex flex-col justify-between h-48">
+                  <div className="flex gap-2">
+                    {[100, 500, 1000].map(a => <button key={a} onClick={()=>setBetAmount(a)} className="px-3 py-1 bg-slate-800 rounded-lg text-[10px] font-bold">₹{a}</button>)}
+                  </div>
+                  <div className="flex gap-4">
+                    <input type="number" value={betAmount} onChange={(e)=>setBetAmount(parseInt(e.target.value)||0)} className="w-1/2 bg-slate-950 border border-slate-800 rounded-xl p-4 text-xl font-bold outline-none"/>
+                    {!isBetted && (
+                      <button onClick={handlePlaceBet} disabled={gameState==='FLYING'||balance<betAmount} className="flex-1 bg-emerald-600 rounded-xl font-black uppercase text-xl">Bet</button>
+                    )}
+                    {isBetted && gameState==='FLYING' && !hasCashedOut && (
+                      <button onClick={handleCashOut} className="flex-1 bg-orange-500 rounded-xl font-black uppercase text-xl text-slate-900">Cash Out</button>
+                    )}
+                    {hasCashedOut && (
+                      <div className="flex-1 bg-slate-800 text-slate-500 rounded-xl flex items-center justify-center font-black uppercase">Won!</div>
+                    )}
+                  </div>
+                </div>
+                <div className="bg-slate-900/40 p-6 rounded-[2rem] border border-slate-800 flex flex-col justify-center gap-2">
+                   <p className="flex items-center gap-2 text-[10px] font-black uppercase text-slate-400"><TrendingUp size={14}/> Live Volatility Engine Active</p>
+                   <p className="flex items-center gap-2 text-[10px] font-black uppercase text-slate-400"><ShieldCheck size={14}/> Provably Fair RNG Encryption</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-slate-900/50 rounded-[2.5rem] border border-slate-800 p-8 shadow-xl">
+             <h2 className="text-xl font-black uppercase tracking-tight flex items-center gap-3 mb-8"><ListFilter className="text-emerald-500" /> Transaction History</h2>
+             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
+                <div>
+                  <h3 className="text-[10px] font-black uppercase text-emerald-500 mb-4 px-2 tracking-widest">Recent Deposits</h3>
+                  <div className="space-y-2">
+                    {allDeposits.map(d => (
+                      <div key={d.id} className="bg-slate-950 p-4 rounded-xl border border-slate-800/50 flex justify-between items-center">
+                        <div className="font-black">₹{d.amount} <span className="text-[8px] ml-2 text-slate-500">UTR: {d.utr}</span></div>
+                        <div className={`text-[9px] font-bold uppercase ${d.status==='SUCCESS'?'text-emerald-500':'text-blue-400'}`}>{d.status}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <h3 className="text-[10px] font-black uppercase text-orange-500 mb-4 px-2 tracking-widest">Recent Withdrawals</h3>
+                  <div className="space-y-2">
+                    {allWithdrawals.map(w => (
+                      <div key={w.id} className="bg-slate-950 p-4 rounded-xl border border-slate-800/50 flex justify-between items-center">
+                        <div className="font-black">₹{w.amount} <span className="text-[8px] ml-2 text-slate-500">TO: {w.upi}</span></div>
+                        <div className={`text-[9px] font-bold uppercase ${w.status==='SUCCESS'?'text-emerald-500':'text-orange-400'}`}>{w.status}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+             </div>
+          </div>
+        </div>
+      )}
+      
+      <footer className="max-w-6xl mx-auto mt-12 py-10 border-t border-slate-900 flex justify-between items-center text-slate-600 text-[9px] font-black uppercase tracking-[0.2em]">
+        <div>System: Nominal</div>
+        <div>Aviator Pro v3.0.0</div>
+      </footer>
+    </div>
+  );
+};
+
+export default App;
